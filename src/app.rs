@@ -101,14 +101,6 @@ impl App {
         self.tasks.iter().filter(|task| task.done).count()
     }
 
-    pub fn command_placeholder(&self) -> &'static str {
-        "/new Draft task title | /done | /open | /refresh | /projects | /today"
-    }
-
-    pub fn command_hint(&self) -> &'static str {
-        "slash commands: /new, /done, /open, /refresh, /projects, /today"
-    }
-
     pub fn quick_switch_selected(&self) -> Option<QuickSwitchTarget> {
         self.quick_switch_matches.get(self.quick_switch_index).copied()
     }

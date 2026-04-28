@@ -8,30 +8,46 @@ use crate::app::{App, FocusPane, InputMode, QuickSwitchTarget};
 pub fn draw(frame: &mut Frame, app: &App) {
     let area = frame.area();
 
-    let theme_bg = Color::Rgb(10, 14, 24);
-    let shell_bg = Color::Rgb(17, 23, 38);
-    let accent = Color::Rgb(88, 166, 255);
-    let accent_soft = Color::Rgb(38, 62, 96);
+    let theme_bg = Color::Rgb(20, 20, 22);
+    let shell_bg = Color::Rgb(34, 34, 38);
+    let accent = Color::Rgb(204, 204, 210);
+    let accent_soft = Color::Rgb(78, 78, 84);
+    let key_bg = Color::Rgb(94, 94, 102);
     let success = Color::Rgb(63, 185, 80);
-    let text = Color::Rgb(220, 228, 240);
-    let muted = Color::Rgb(132, 145, 167);
+    let text = Color::Rgb(228, 228, 232);
+    let muted = Color::Rgb(130, 130, 138);
     let warning = Color::Rgb(255, 185, 77);
     let danger = Color::Rgb(255, 113, 113);
 
     frame.render_widget(Block::default().style(Style::default().bg(theme_bg)), area);
 
-    let vertical = Layout::vertical([
-        Constraint::Length(3),
-        Constraint::Min(10),
-        Constraint::Length(5),
-    ])
+    let vertical = Layout::vertical(if app.input_mode == InputMode::Command {
+        vec![
+            Constraint::Length(3),
+            Constraint::Min(10),
+            Constraint::Length(5),
+            Constraint::Length(6),
+        ]
+    } else {
+        vec![
+            Constraint::Length(3),
+            Constraint::Min(12),
+            Constraint::Length(6),
+        ]
+    })
     .split(area);
 
+    let (main_area, command_strip, footer_area) = if app.input_mode == InputMode::Command {
+        (vertical[1], Some(vertical[2]), vertical[3])
+    } else {
+        (vertical[1], None, vertical[2])
+    };
+
     let title = Paragraph::new(Line::from(vec![
-        Span::styled("VIKUNJA ", Style::default().fg(accent).add_modifier(Modifier::BOLD)),
-        Span::styled("Command Workspace", Style::default().fg(text).add_modifier(Modifier::BOLD)),
+        Span::styled("VIKUNJA ", Style::default().fg(text).add_modifier(Modifier::BOLD)),
+        Span::styled("Command Workspace", Style::default().fg(muted).add_modifier(Modifier::BOLD)),
         Span::raw("   "),
-        Span::styled("Quick open, command bar, status pills", Style::default().fg(muted)),
+        Span::styled("Calm terminal workspace inspired by Claude Code", Style::default().fg(muted)),
     ]))
     .block(
         Block::default()
@@ -47,7 +63,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
         Constraint::Percentage(42),
         Constraint::Percentage(34),
     ])
-    .split(vertical[1]);
+    .split(main_area);
 
     let project_items: Vec<ListItem> = app
         .projects
@@ -79,25 +95,20 @@ pub fn draw(frame: &mut Frame, app: &App) {
         .tasks
         .iter()
         .map(|task| {
-            let state = if task.done { "done" } else { "open" };
             let state_color = if task.done { success } else { warning };
             let due = task
                 .due_date
                 .map(|dt| dt.format("%b %d").to_string())
-                .unwrap_or_else(|| "No due date".to_string());
+                .unwrap_or_else(|| "No due".to_string());
 
-            ListItem::new(vec![
-                Line::from(vec![
-                    Span::styled(if task.done { "✓ " } else { "○ " }, Style::default().fg(state_color)),
-                    Span::styled(&task.title, Style::default().fg(text).add_modifier(Modifier::BOLD)),
-                ]),
-                Line::from(vec![
-                    Span::styled(format!("{}  ", due), Style::default().fg(muted)),
-                    Span::styled(format!("p{}", task.priority), Style::default().fg(accent)),
-                    Span::raw("  "),
-                    Span::styled(state, Style::default().fg(state_color)),
-                ]),
-            ])
+            ListItem::new(Line::from(vec![
+                Span::styled(if task.done { "✓ " } else { "○ " }, Style::default().fg(state_color)),
+                Span::styled(&task.title, Style::default().fg(text).add_modifier(Modifier::BOLD)),
+                Span::styled("  ", Style::default().fg(muted)),
+                Span::styled(due, Style::default().fg(muted)),
+                Span::styled("  ", Style::default().fg(muted)),
+                Span::styled(format!("p{}", task.priority), Style::default().fg(accent)),
+            ]))
         })
         .collect();
 
@@ -130,31 +141,19 @@ pub fn draw(frame: &mut Frame, app: &App) {
                 &task.title,
                 Style::default().fg(text).add_modifier(Modifier::BOLD),
             )]),
-            Line::from(""),
             Line::from(vec![
-                Span::styled("Task ID  ", Style::default().fg(muted)),
-                Span::styled(task.id.to_string(), Style::default().fg(accent)),
-            ]),
-            Line::from(vec![
-                Span::styled("Project  ", Style::default().fg(muted)),
-                Span::styled(task.project_id.to_string(), Style::default().fg(text)),
-            ]),
-            Line::from(vec![
-                Span::styled("Priority ", Style::default().fg(muted)),
-                Span::styled(task.priority.to_string(), Style::default().fg(text)),
-            ]),
-            Line::from(vec![
-                Span::styled("State    ", Style::default().fg(muted)),
+                Span::styled(format!("#{}  ", task.id), Style::default().fg(accent)),
+                Span::styled(format!("project {}  ", task.project_id), Style::default().fg(muted)),
+                Span::styled(format!("p{}  ", task.priority), Style::default().fg(muted)),
                 Span::styled(
                     if task.done { "Done" } else { "Open" },
                     Style::default().fg(if task.done { success } else { warning }),
                 ),
             ]),
             Line::from(vec![
-                Span::styled("Labels   ", Style::default().fg(muted)),
+                Span::styled("labels  ", Style::default().fg(muted)),
                 Span::styled(labels, Style::default().fg(text)),
             ]),
-            Line::from(""),
             Line::from(vec![Span::styled(
                 if task.description.trim().is_empty() {
                     "No description provided."
@@ -170,13 +169,14 @@ pub fn draw(frame: &mut Frame, app: &App) {
                 "No task selected",
                 Style::default().fg(text).add_modifier(Modifier::BOLD),
             )]),
-            Line::from(""),
             Line::from(vec![Span::styled(
                 "Pick a project and task to inspect details.",
                 Style::default().fg(muted),
             )]),
         ]
     };
+
+    let right_panels = Layout::vertical([Constraint::Percentage(68), Constraint::Percentage(32)]).split(columns[2]);
 
     let inspector_title = pane_title("Inspector", app.focus == FocusPane::Inspector, accent, muted);
     let inspector = Paragraph::new(detail_text)
@@ -187,9 +187,36 @@ pub fn draw(frame: &mut Frame, app: &App) {
             accent,
             shell_bg,
         ));
-    frame.render_widget(inspector, columns[2]);
+    frame.render_widget(inspector, right_panels[0]);
 
-    draw_footer(frame, vertical[2], app, accent, accent_soft, shell_bg, text, muted, success, warning);
+    draw_shortcuts_panel(
+        frame,
+        right_panels[1],
+        app,
+        accent,
+        accent_soft,
+        shell_bg,
+        text,
+        muted,
+        key_bg,
+    );
+
+    draw_footer(
+        frame, footer_area, app, shell_bg, text, muted, success, warning, key_bg,
+    );
+
+    if let Some(strip) = command_strip {
+        draw_command_strip(
+            frame,
+            strip,
+            app,
+            shell_bg,
+            text,
+            muted,
+            danger,
+            accent_soft,
+        );
+    }
 
     if app.input_mode == InputMode::CreateTask {
         let popup = centered_rect(62, 28, area);
@@ -296,69 +323,92 @@ pub fn draw(frame: &mut Frame, app: &App) {
             .highlight_symbol("▍");
         frame.render_stateful_widget(list, rows[1], &mut state);
 
-        let tip = Paragraph::new(Line::from(vec![
-            Span::styled("enter", Style::default().fg(accent).add_modifier(Modifier::BOLD)),
-            Span::raw(" select  "),
-            Span::styled("esc", Style::default().fg(accent).add_modifier(Modifier::BOLD)),
-            Span::raw(" close"),
-        ]))
+        let tip = Paragraph::new(shortcut_line(
+            &[("type", "filter"), ("↑↓", "move"), ("enter", "select"), ("esc", "close")],
+            key_bg,
+            text,
+            muted,
+        ))
         .block(Block::default().style(Style::default().bg(shell_bg)));
         frame.render_widget(tip, rows[2]);
     }
 
-    if app.input_mode == InputMode::Command {
-        let popup = centered_rect(74, 20, area);
-        frame.render_widget(Clear, popup);
-        let modal = Paragraph::new(vec![
-            Line::from(vec![
-                Span::styled("/", Style::default().fg(accent).add_modifier(Modifier::BOLD)),
-                Span::styled(
-                    app.command_input.strip_prefix('/').unwrap_or_default(),
-                    Style::default().fg(text),
-                ),
-            ]),
-            Line::from(""),
-            Line::from(vec![Span::styled(
-                app.command_hint(),
-                Style::default().fg(muted),
-            )]),
-            Line::from(""),
-            Line::from(vec![Span::styled(
-                app.status_line.as_deref().unwrap_or(""),
-                Style::default().fg(danger),
-            )]),
-        ])
+}
+
+fn draw_command_strip(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    shell_bg: Color,
+    text: Color,
+    muted: Color,
+    danger: Color,
+    border_muted: Color,
+) {
+    let feedback = app.status_line.as_deref().unwrap_or("");
+    let feedback_style = if feedback.starts_with("Unknown command") {
+        danger
+    } else {
+        muted
+    };
+
+    let mut lines = vec![
+        Line::from(vec![
+            Span::styled("/", Style::default().fg(muted).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                app.command_input.strip_prefix('/').unwrap_or_default(),
+                Style::default().fg(text),
+            ),
+        ]),
+        shortcut_line(
+            &[("enter", "run"), ("esc", "cancel"), ("/new", "task"), ("/today", "focus")],
+            border_muted,
+            text,
+            muted,
+        ),
+    ];
+
+    if !feedback.is_empty() {
+        lines.push(Line::from(vec![Span::styled(
+            feedback,
+            Style::default().fg(feedback_style),
+        )]));
+    }
+
+    let strip = Paragraph::new(lines)
         .wrap(Wrap { trim: false })
         .block(
             Block::default()
-                .title(" Command Bar ")
+                .title(" Command ")
                 .borders(Borders::ALL)
                 .border_type(BorderType::Rounded)
-                .border_style(Style::default().fg(accent))
+                .border_style(Style::default().fg(border_muted))
                 .style(Style::default().bg(shell_bg)),
         );
-        frame.render_widget(modal, popup);
-    }
+    frame.render_widget(strip, area);
 }
 
 fn draw_footer(
     frame: &mut Frame,
     area: Rect,
     app: &App,
-    accent: Color,
-    accent_soft: Color,
     shell_bg: Color,
     text: Color,
     muted: Color,
     success: Color,
     warning: Color,
+    key_bg: Color,
 ) {
-    let rows = Layout::vertical([Constraint::Length(2), Constraint::Length(3)]).split(area);
     let open_count = app.open_task_count().to_string();
     let done_count = app.done_task_count().to_string();
 
     let pills = Line::from(vec![
-        pill("PROJECT", app.selected_project_title().unwrap_or("None"), accent, text),
+        pill(
+            "PROJECT",
+            app.selected_project_title().unwrap_or("None"),
+            key_bg,
+            text,
+        ),
         Span::raw(" "),
         pill("TASK", app.selected_task_title().unwrap_or("None"), success, text),
         Span::raw(" "),
@@ -366,35 +416,37 @@ fn draw_footer(
         Span::raw(" "),
         pill("DONE", &done_count, success, text),
         Span::raw(" "),
-        pill("STATE", &app.activity_label, accent, text),
+        pill("STATE", &app.activity_label, key_bg, text),
     ]);
 
-    let footer_message = match app.input_mode {
-        InputMode::Normal => "tab panes  ctrl+k quick switch  / command bar  n new task  space toggle  r refresh  q quit",
-        InputMode::CreateTask => "type a title, backspace to edit, enter to save, esc to cancel",
-        InputMode::Command => app.command_placeholder(),
-        InputMode::QuickSwitch => "search projects and tasks, then press enter",
-    };
-
-    let command_label = match app.input_mode {
-        InputMode::Command => app.command_input.as_str(),
-        _ => footer_message,
-    };
-
-    let command_prefix = match app.input_mode {
-        InputMode::Command => "COMMAND",
-        InputMode::QuickSwitch => "SWITCH",
-        InputMode::CreateTask => "CREATE",
-        InputMode::Normal => "COMMAND",
-    };
-
+    let shortcuts_row_a = shortcut_line(
+        &[
+            ("tab", "pane"),
+            ("j/k", "move"),
+            ("enter", "inspect"),
+            ("/", "commands"),
+            ("ctrl+k", "switch"),
+        ],
+        key_bg,
+        text,
+        muted,
+    );
+    let shortcuts_row_b = shortcut_line(
+        &[
+            ("n", "new"),
+            ("space", "toggle"),
+            ("r", "sync"),
+            ("q", "quit"),
+            ("↑↓", "list"),
+        ],
+        key_bg,
+        text,
+        muted,
+    );
     let footer = Paragraph::new(vec![
         pills,
-        Line::from(vec![
-            Span::styled(command_prefix, Style::default().fg(accent).add_modifier(Modifier::BOLD)),
-            Span::raw("  "),
-            Span::styled(command_label, Style::default().fg(text)),
-        ]),
+        shortcuts_row_a,
+        shortcuts_row_b,
         Line::from(vec![Span::styled(
             app.status_line.as_deref().unwrap_or("Ready."),
             Style::default().fg(muted),
@@ -404,11 +456,89 @@ fn draw_footer(
         Block::default()
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(accent_soft))
+            .border_style(Style::default().fg(Color::Rgb(56, 56, 62)))
             .style(Style::default().bg(shell_bg)),
     );
 
-    frame.render_widget(footer, rows[1]);
+    frame.render_widget(footer, area);
+}
+
+fn draw_shortcuts_panel(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    accent: Color,
+    _accent_soft: Color,
+    shell_bg: Color,
+    text: Color,
+    muted: Color,
+    key_bg: Color,
+) {
+    let mode_label = match app.input_mode {
+        InputMode::Normal => "Normal",
+        InputMode::CreateTask => "Create Task",
+        InputMode::Command => "Command",
+        InputMode::QuickSwitch => "Quick Switch",
+    };
+
+    let focus_label = match app.focus {
+        FocusPane::Projects => "Projects",
+        FocusPane::Tasks => "Tasks",
+        FocusPane::Inspector => "Inspector",
+    };
+
+    let lines = vec![
+        Line::from(vec![
+            Span::styled("Mode  ", Style::default().fg(muted)),
+            Span::styled(mode_label, Style::default().fg(accent).add_modifier(Modifier::BOLD)),
+            Span::raw("  "),
+            Span::styled("Focus  ", Style::default().fg(muted)),
+            Span::styled(focus_label, Style::default().fg(text)),
+        ]),
+        Line::from(""),
+        shortcut_line(
+            &[
+                ("tab", "pane"),
+                ("j/k", "move"),
+                ("enter", "inspect"),
+                ("/", "commands"),
+                ("ctrl+k", "switch"),
+            ],
+            key_bg,
+            text,
+            muted,
+        ),
+        shortcut_line(
+            &[
+                ("n", "new"),
+                ("space", "toggle"),
+                ("r", "sync"),
+                ("q", "quit"),
+                ("esc", "cancel"),
+            ],
+            key_bg,
+            text,
+            muted,
+        ),
+        shortcut_line(
+            &[("type", "filter/title"), ("backspace", "edit"), ("enter", "run/save/jump"), ("esc", "cancel"), ("/today", "focus"), ("/new", "task")],
+            key_bg,
+            text,
+            muted,
+        ),
+    ];
+
+    let panel = Paragraph::new(lines)
+        .wrap(Wrap { trim: false })
+        .block(
+            Block::default()
+                .title(" Shortcuts ")
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(Color::Rgb(56, 56, 62)))
+                .style(Style::default().bg(shell_bg)),
+        );
+    frame.render_widget(panel, area);
 }
 
 fn quick_switch_item(
@@ -454,6 +584,27 @@ fn pill<'a>(label: &'a str, value: &'a str, label_color: Color, value_color: Col
     )
 }
 
+fn shortcut_line(items: &[(&str, &str)], key_bg: Color, text: Color, muted: Color) -> Line<'static> {
+    let mut spans: Vec<Span<'static>> = Vec::new();
+
+    for (index, (key, label)) in items.iter().enumerate() {
+        if index > 0 {
+            spans.push(Span::raw("  "));
+        }
+        spans.push(Span::styled(
+            format!(" {} ", key),
+            Style::default()
+                .fg(text)
+                .bg(key_bg)
+                .add_modifier(Modifier::BOLD),
+        ));
+        spans.push(Span::raw(" "));
+        spans.push(Span::styled((*label).to_string(), Style::default().fg(muted)));
+    }
+
+    Line::from(spans)
+}
+
 fn pane_title<'a>(label: &'a str, focused: bool, accent: Color, muted: Color) -> Line<'a> {
     Line::from(vec![Span::styled(
         label,
@@ -468,7 +619,11 @@ fn pane_block<'a>(title: Line<'a>, focused: bool, accent: Color, bg: Color) -> B
         .title(title)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(if focused { accent } else { Color::Rgb(44, 56, 78) }))
+        .border_style(Style::default().fg(if focused {
+            accent
+        } else {
+            Color::Rgb(52, 52, 58)
+        }))
         .style(Style::default().bg(bg))
 }
 
